@@ -1,0 +1,6 @@
+{
+  "name": "Nova State RP",
+  "description": "Jogo de Roleplay urbano com mapa 2D, facções e painel ADM com controle total sobre casas, carros e salários.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

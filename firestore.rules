@@ -1,0 +1,376 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Helper Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email_verified' in request.auth.token &&
+          request.auth.token.email_verified == true &&
+          'email' in request.auth.token &&
+          request.auth.token.email == 'igordapop2020@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidFaction(faction) {
+      return faction in ['CIVIL', 'POLICIA', 'GANGUE', 'PARAMEDICO'];
+    }
+
+    function isValidHouseTier(tier) {
+      return tier in ['POPULAR', 'MEDIA', 'LUXO', 'MANSAO'];
+    }
+
+    function isValidVehicleCategory(cat) {
+      return cat in ['POPULAR', 'ESPORTIVO', 'SUPERCARRO', 'SUV', 'POLICIA', 'MOTO'];
+    }
+
+    // --- Schema Validation Helpers ---
+    function isValidCitizen(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 32 &&
+             isValidFaction(data.faction) &&
+             data.jobId is string && data.jobId.size() <= 64 &&
+             data.jobTitle is string && data.jobTitle.size() >= 1 && data.jobTitle.size() <= 48 &&
+             data.cash is number && data.cash >= 0 && data.cash <= 1000000000 &&
+             data.bank is number && data.bank >= 0 && data.bank <= 1000000000 &&
+             data.salaryOverride is number && data.salaryOverride >= 0 && data.salaryOverride <= 10000000 &&
+             data.wantedLevel is int && data.wantedLevel >= 0 && data.wantedLevel <= 5 &&
+             data.shiftsCompleted is int && data.shiftsCompleted >= 0 && data.shiftsCompleted <= 1000000 &&
+             data.posX is number && data.posX >= 0.0 && data.posX <= 1.0 &&
+             data.posY is number && data.posY >= 0.0 && data.posY <= 1.0 &&
+             data.role in ['CITIZEN', 'ADMIN'] &&
+             data.frozen is bool &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             (!('lastPaydayAt' in data) || isValidTimestamp(data.lastPaydayAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHouse(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 48 &&
+             data.district is string && data.district.size() >= 2 && data.district.size() <= 40 &&
+             isValidHouseTier(data.tier) &&
+             data.price is number && data.price >= 0 && data.price <= 500000000 &&
+             data.garageSlots is int && data.garageSlots >= 0 && data.garageSlots <= 20 &&
+             data.mapX is number && data.mapX >= 0.05 && data.mapX <= 0.95 &&
+             data.mapY is number && data.mapY >= 0.05 && data.mapY <= 0.95 &&
+             data.ownerId is string && data.ownerId.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() <= 48 &&
+             data.forSale is bool &&
+             data.locked is bool &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 240)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVehicle(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 40 &&
+             data.brand is string && data.brand.size() >= 2 && data.brand.size() <= 32 &&
+             isValidVehicleCategory(data.category) &&
+             data.price is number && data.price >= 0 && data.price <= 500000000 &&
+             data.topSpeedKmh is int && data.topSpeedKmh >= 40 && data.topSpeedKmh <= 550 &&
+             data.acceleration is number && data.acceleration >= 1.0 && data.acceleration <= 20.0 &&
+             data.colorHex is string && data.colorHex.matches('^#[0-9a-fA-F]{6}$') &&
+             data.inStock is bool &&
+             data.stockCount is int && data.stockCount >= 0 && data.stockCount <= 9999 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOwnedVehicle(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 48 &&
+             data.vehicleId is string && data.vehicleId.size() >= 1 && data.vehicleId.size() <= 128 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 40 &&
+             data.brand is string && data.brand.size() >= 2 && data.brand.size() <= 32 &&
+             isValidVehicleCategory(data.category) &&
+             data.topSpeedKmh is int && data.topSpeedKmh >= 40 && data.topSpeedKmh <= 550 &&
+             data.purchasePrice is number && data.purchasePrice >= 0 && data.purchasePrice <= 500000000 &&
+             data.colorHex is string && data.colorHex.matches('^#[0-9a-fA-F]{6}$') &&
+             data.plate is string && data.plate.size() >= 3 && data.plate.size() <= 12 &&
+             data.parked is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidJob(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 48 &&
+             isValidFaction(data.faction) &&
+             data.salary is number && data.salary >= 0 && data.salary <= 10000000 &&
+             data.shiftBonus is number && data.shiftBonus >= 0 && data.shiftBonus <= 5000000 &&
+             data.hiringOpen is bool &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 200)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMessage(data) {
+      return data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40 &&
+             data.faction in ['CIVIL', 'POLICIA', 'GANGUE', 'PARAMEDICO', 'ADMIN'] &&
+             data.channel in ['GERAL', 'POLICIA', 'GANGUE', 'DECRETO'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 280 &&
+             data.announcement is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAdminLog(data) {
+      return data.adminId is string && data.adminId.size() >= 1 && data.adminId.size() <= 128 &&
+             data.action is string && data.action.size() >= 2 && data.action.size() <= 48 &&
+             data.target is string && data.target.size() >= 1 && data.target.size() <= 64 &&
+             data.details is string && data.details.size() >= 1 && data.details.size() <= 240 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- Admin Marker Collection ---
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    // --- Citizens (RP Characters) ---
+    match /citizens/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidCitizen(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'faction', 'jobId', 'jobTitle', 'cash', 'bank', 'salaryOverride', 'wantedLevel', 'shiftsCompleted', 'posX', 'posY', 'role', 'frozen', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'faction', 'jobId', 'jobTitle', 'cash', 'bank', 'salaryOverride', 'wantedLevel', 'shiftsCompleted', 'posX', 'posY', 'role', 'frozen', 'notes', 'lastPaydayAt', 'createdAt', 'updatedAt']) &&
+                       (
+                         isAdmin() || (
+                           incoming().role == 'CITIZEN' &&
+                           incoming().frozen == false &&
+                           incoming().salaryOverride == 0 &&
+                           incoming().cash == 5000 &&
+                           incoming().bank == 15000 &&
+                           incoming().wantedLevel == 0
+                         )
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidCitizen(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'faction', 'jobId', 'jobTitle', 'cash', 'bank', 'salaryOverride', 'wantedLevel', 'shiftsCompleted', 'posX', 'posY', 'frozen', 'notes', 'lastPaydayAt', 'updatedAt'])
+                         ) ||
+                         (
+                           request.auth.uid == userId &&
+                           existing().frozen == false &&
+                           incoming().role == existing().role &&
+                           incoming().frozen == existing().frozen &&
+                           incoming().salaryOverride == existing().salaryOverride &&
+                           (
+                             // Move on city map
+                             incoming().diff(existing()).affectedKeys().hasOnly(['posX', 'posY', 'updatedAt']) ||
+                             // Change RP profile / faction / job
+                             incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'faction', 'jobId', 'jobTitle', 'updatedAt']) ||
+                             // Gameplay economy mutation (bounded delta for non-ADM)
+                             (
+                               incoming().diff(existing()).affectedKeys().hasOnly(['cash', 'bank', 'wantedLevel', 'shiftsCompleted', 'lastPaydayAt', 'updatedAt']) &&
+                               incoming().cash <= existing().cash + 500000 &&
+                               incoming().bank <= existing().bank + 500000
+                             )
+                           )
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- Houses (Real Estate) ---
+    match /houses/{houseId} {
+      allow get: if isSignedIn() && isValidId(houseId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+                       isValidId(houseId) &&
+                       isValidHouse(incoming()) &&
+                       incoming().keys().hasAll(['name', 'district', 'tier', 'price', 'garageSlots', 'mapX', 'mapY', 'ownerId', 'ownerName', 'forSale', 'locked', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'district', 'tier', 'price', 'garageSlots', 'mapX', 'mapY', 'ownerId', 'ownerName', 'forSale', 'locked', 'description', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(houseId) &&
+                       isValidHouse(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'district', 'tier', 'price', 'garageSlots', 'mapX', 'mapY', 'ownerId', 'ownerName', 'forSale', 'locked', 'description', 'updatedAt'])
+                         ) ||
+                         // Citizen buys an available house
+                         (
+                           existing().forSale == true &&
+                           existing().ownerId == '' &&
+                           incoming().ownerId == request.auth.uid &&
+                           incoming().forSale == false &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['ownerId', 'ownerName', 'forSale', 'locked', 'updatedAt'])
+                         ) ||
+                         // Owner sells their house back to the city
+                         (
+                           existing().ownerId == request.auth.uid &&
+                           incoming().ownerId == '' &&
+                           incoming().ownerName == '' &&
+                           incoming().forSale == true &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['ownerId', 'ownerName', 'forSale', 'locked', 'updatedAt'])
+                         ) ||
+                         // Owner locks/unlocks door
+                         (
+                           existing().ownerId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['locked', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(houseId);
+    }
+
+    // --- Vehicles Catalog (Dealership — ADM exclusive writes) ---
+    match /vehicles/{vehicleId} {
+      allow get: if isSignedIn() && isValidId(vehicleId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+                       isValidId(vehicleId) &&
+                       isValidVehicle(incoming()) &&
+                       incoming().keys().hasAll(['name', 'brand', 'category', 'price', 'topSpeedKmh', 'acceleration', 'colorHex', 'inStock', 'stockCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'brand', 'category', 'price', 'topSpeedKmh', 'acceleration', 'colorHex', 'inStock', 'stockCount', 'createdAt', 'updatedAt']);
+
+      allow update: if isAdmin() &&
+                       isValidId(vehicleId) &&
+                       isValidVehicle(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'brand', 'category', 'price', 'topSpeedKmh', 'acceleration', 'colorHex', 'inStock', 'stockCount', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(vehicleId);
+    }
+
+    // --- Owned Vehicles (Player Garages) ---
+    match /owned_vehicles/{ownedId} {
+      allow get: if isSignedIn() && isValidId(ownedId) && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(ownedId) &&
+                       isValidOwnedVehicle(incoming()) &&
+                       incoming().keys().hasAll(['ownerId', 'ownerName', 'vehicleId', 'name', 'brand', 'category', 'topSpeedKmh', 'purchasePrice', 'colorHex', 'plate', 'parked', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'ownerName', 'vehicleId', 'name', 'brand', 'category', 'topSpeedKmh', 'purchasePrice', 'colorHex', 'plate', 'parked', 'createdAt', 'updatedAt']) &&
+                       (
+                         isAdmin() || (
+                           incoming().ownerId == request.auth.uid &&
+                           exists(/databases/$(database)/documents/vehicles/$(incoming().vehicleId))
+                         )
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(ownedId) &&
+                       isValidOwnedVehicle(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() || (
+                           existing().ownerId == request.auth.uid &&
+                           incoming().ownerId == existing().ownerId &&
+                           incoming().vehicleId == existing().vehicleId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['colorHex', 'plate', 'parked', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(ownedId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // --- Jobs & Salaries (ADM exclusive writes) ---
+    match /jobs/{jobId} {
+      allow get: if isSignedIn() && isValidId(jobId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+                       isValidId(jobId) &&
+                       isValidJob(incoming()) &&
+                       incoming().keys().hasAll(['title', 'faction', 'salary', 'shiftBonus', 'hiringOpen', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'faction', 'salary', 'shiftBonus', 'hiringOpen', 'description', 'createdAt', 'updatedAt']);
+
+      allow update: if isAdmin() &&
+                       isValidId(jobId) &&
+                       isValidJob(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'faction', 'salary', 'shiftBonus', 'hiringOpen', 'description', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(jobId);
+    }
+
+    // --- City RP Radio / Announcements ---
+    match /city_messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       isValidMessage(incoming()) &&
+                       incoming().keys().hasAll(['senderId', 'senderName', 'faction', 'channel', 'text', 'announcement', 'createdAt']) &&
+                       incoming().keys().hasOnly(['senderId', 'senderName', 'faction', 'channel', 'text', 'announcement', 'createdAt']) &&
+                       incoming().senderId == request.auth.uid &&
+                       (
+                         isAdmin() || (
+                           incoming().announcement == false &&
+                           incoming().channel != 'DECRETO' &&
+                           incoming().faction != 'ADMIN'
+                         )
+                       );
+
+      allow update: if isAdmin() &&
+                       isValidId(messageId) &&
+                       isValidMessage(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['text', 'announcement']);
+
+      allow delete: if isSignedIn() && isValidId(messageId) && (isAdmin() || existing().senderId == request.auth.uid);
+    }
+
+    // --- Immutable Admin Audit Logs ---
+    match /admin_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(logId) &&
+                       isValidAdminLog(incoming()) &&
+                       incoming().keys().hasAll(['adminId', 'action', 'target', 'details', 'createdAt']) &&
+                       incoming().keys().hasOnly(['adminId', 'action', 'target', 'details', 'createdAt']) &&
+                       incoming().adminId == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+  }
+}

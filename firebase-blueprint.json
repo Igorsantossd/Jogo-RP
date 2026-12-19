@@ -1,0 +1,170 @@
+{
+  "entities": {
+    "Citizen": {
+      "title": "Citizen",
+      "description": "RP character profile and economy balance for a registered player.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the player." },
+        "displayName": { "type": "string", "description": "In-character RP name." },
+        "faction": { "type": "string", "enum": ["CIVIL", "POLICIA", "GANGUE", "PARAMEDICO"], "description": "Current RP faction." },
+        "jobId": { "type": "string", "description": "Document ID of current job from jobs collection." },
+        "jobTitle": { "type": "string", "description": "Display title of current job." },
+        "cash": { "type": "number", "description": "Cash in wallet." },
+        "bank": { "type": "number", "description": "Balance in Nova Bank." },
+        "salaryOverride": { "type": "number", "description": "Optional ADM-forced salary override (0 = use job salary)." },
+        "wantedLevel": { "type": "number", "description": "Wanted stars 0..5." },
+        "shiftsCompleted": { "type": "number", "description": "Total completed work shifts." },
+        "posX": { "type": "number", "description": "Normalized X coordinate on 2D city map (0..1)." },
+        "posY": { "type": "number", "description": "Normalized Y coordinate on 2D city map (0..1)." },
+        "role": { "type": "string", "enum": ["CITIZEN", "ADMIN"], "description": "Display role managed exclusively by server/admin." },
+        "frozen": { "type": "boolean", "description": "Whether ADM has frozen this citizen." },
+        "notes": { "type": "string", "description": "Optional ADM notes about this citizen." },
+        "lastPaydayAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last salary claim." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "faction", "jobId", "jobTitle", "cash", "bank", "salaryOverride", "wantedLevel", "shiftsCompleted", "posX", "posY", "role", "frozen", "createdAt", "updatedAt"]
+    },
+    "House": {
+      "title": "House",
+      "description": "City property controlled by ADM and purchasable by citizens.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Property title." },
+        "district": { "type": "string", "description": "City neighborhood name." },
+        "tier": { "type": "string", "enum": ["POPULAR", "MEDIA", "LUXO", "MANSAO"] },
+        "price": { "type": "number", "description": "Purchase price set by ADM." },
+        "garageSlots": { "type": "number", "description": "Vehicle slots in property garage." },
+        "mapX": { "type": "number", "description": "Normalized map X (0..1)." },
+        "mapY": { "type": "number", "description": "Normalized map Y (0..1)." },
+        "ownerId": { "type": "string", "description": "UID of current owner, or empty if unowned." },
+        "ownerName": { "type": "string", "description": "RP name of current owner." },
+        "forSale": { "type": "boolean", "description": "Whether property is open for purchase." },
+        "locked": { "type": "boolean", "description": "Whether door is locked." },
+        "description": { "type": "string", "description": "Short property description." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["name", "district", "tier", "price", "garageSlots", "mapX", "mapY", "ownerId", "ownerName", "forSale", "locked", "createdAt", "updatedAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Dealership vehicle catalog model controlled exclusively by ADM.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "brand": { "type": "string" },
+        "category": { "type": "string", "enum": ["POPULAR", "ESPORTIVO", "SUPERCARRO", "SUV", "POLICIA", "MOTO"] },
+        "price": { "type": "number" },
+        "topSpeedKmh": { "type": "number" },
+        "acceleration": { "type": "number" },
+        "colorHex": { "type": "string" },
+        "inStock": { "type": "boolean" },
+        "stockCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "brand", "category", "price", "topSpeedKmh", "acceleration", "colorHex", "inStock", "stockCount", "createdAt", "updatedAt"]
+    },
+    "OwnedVehicle": {
+      "title": "OwnedVehicle",
+      "description": "Individual vehicle instance owned inside a citizen garage.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "name": { "type": "string" },
+        "brand": { "type": "string" },
+        "category": { "type": "string", "enum": ["POPULAR", "ESPORTIVO", "SUPERCARRO", "SUV", "POLICIA", "MOTO"] },
+        "topSpeedKmh": { "type": "number" },
+        "purchasePrice": { "type": "number" },
+        "colorHex": { "type": "string" },
+        "plate": { "type": "string" },
+        "parked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ownerName", "vehicleId", "name", "brand", "category", "topSpeedKmh", "purchasePrice", "colorHex", "plate", "parked", "createdAt", "updatedAt"]
+    },
+    "Job": {
+      "title": "Job",
+      "description": "City profession and salary configuration managed exclusively by ADM.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "faction": { "type": "string", "enum": ["CIVIL", "POLICIA", "GANGUE", "PARAMEDICO"] },
+        "salary": { "type": "number" },
+        "shiftBonus": { "type": "number" },
+        "hiringOpen": { "type": "boolean" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "faction", "salary", "shiftBonus", "hiringOpen", "createdAt", "updatedAt"]
+    },
+    "CityMessage": {
+      "title": "CityMessage",
+      "description": "RP city radio messages and official ADM decrees.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "faction": { "type": "string", "enum": ["CIVIL", "POLICIA", "GANGUE", "PARAMEDICO", "ADMIN"] },
+        "channel": { "type": "string", "enum": ["GERAL", "POLICIA", "GANGUE", "DECRETO"] },
+        "text": { "type": "string" },
+        "announcement": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "faction", "channel", "text", "announcement", "createdAt"]
+    },
+    "AdminLog": {
+      "title": "AdminLog",
+      "description": "Immutable audit log of ADM commands and economy changes.",
+      "type": "object",
+      "properties": {
+        "adminId": { "type": "string" },
+        "action": { "type": "string" },
+        "target": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminId", "action", "target", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/citizens/{userId}": {
+      "schema": { "$ref": "#/entities/Citizen" },
+      "description": "RP character documents keyed by Firebase Auth UID."
+    },
+    "/houses/{houseId}": {
+      "schema": { "$ref": "#/entities/House" },
+      "description": "City real estate properties managed by ADM."
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "Dealership vehicle catalog managed by ADM."
+    },
+    "/owned_vehicles/{ownedId}": {
+      "schema": { "$ref": "#/entities/OwnedVehicle" },
+      "description": "Vehicles currently stored in citizen garages."
+    },
+    "/jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/Job" },
+      "description": "City jobs and salary rules managed by ADM."
+    },
+    "/city_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/CityMessage" },
+      "description": "City RP radio messages and official ADM announcements."
+    },
+    "/admin_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminLog" },
+      "description": "Immutable audit log visible exclusively to ADM."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/Citizen" },
+      "description": "Server-managed admin allowlist marker documents."
+    }
+  }
+}
